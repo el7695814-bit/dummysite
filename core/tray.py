@@ -1,7 +1,6 @@
-"""System tray icon. Optional: needs the packages pystray and pillow.
+"""System tray icon. Needs pystray and pillow (included automatically in the EXE build).
 
-Install once with:  python -m pip install pystray pillow
-If they are missing, the interface explains how to install them.
+The tray callbacks run on the tray thread, so the interface never calls Tk from there.
 """
 
 from __future__ import annotations
@@ -11,9 +10,11 @@ from typing import Callable, Optional
 
 
 class TrayIcon:
-    def __init__(self, on_show: Callable[[], None], on_quit: Callable[[], None]):
+    def __init__(self, on_show: Callable[[], None], on_quit: Callable[[], None],
+                 on_toggle: Optional[Callable[[], None]] = None):
         self._on_show = on_show
         self._on_quit = on_quit
+        self._on_toggle = on_toggle
         self._icon = None
 
     @staticmethod
@@ -33,15 +34,15 @@ class TrayIcon:
 
         image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         ImageDraw.Draw(image).ellipse((4, 4, 60, 60), fill=(79, 70, 229, 255))
-        menu = pystray.Menu(
-            pystray.MenuItem("הצג", lambda _icon, _item: self._on_show(), default=True),
-            pystray.MenuItem("יציאה", lambda _icon, _item: self._on_quit()),
-        )
-        self._icon = pystray.Icon("DummySite", image, "תוכן דמה", menu)
+        items = [pystray.MenuItem("הצג", lambda _icon, _item: self._on_show(), default=True)]
+        if self._on_toggle is not None:
+            items.append(pystray.MenuItem("הפעל / עצור שירות", lambda _icon, _item: self._on_toggle()))
+        items.append(pystray.MenuItem("יציאה", lambda _icon, _item: self._on_quit()))
+        self._icon = pystray.Icon("DummySite", image, "תוכן דמה", pystray.Menu(*items))
         threading.Thread(target=self._icon.run, daemon=True).start()
 
     def stop(self) -> None:
-        icon: Optional[object] = self._icon
+        icon = self._icon
         self._icon = None
         if icon is not None:
             icon.stop()

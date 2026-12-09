@@ -104,8 +104,8 @@ class ServiceTests(unittest.TestCase):
                 break
             data += chunk
         conn.close()
-        self.assertIn(b"200 OK", data)
-        self.assertIn(b"SHOP", data)
+        self.assertIn(b"301", data)  # plain HTTP redirects to the secure address
+        self.assertIn(b"Location: https://shop.test", data)  # port is 0 only in tests
 
     def test_dns_cache_flushed_on_start_and_stop(self):
         self.svc.start()

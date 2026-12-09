@@ -8,6 +8,6 @@ if errorlevel 1 (
   echo Tests failed. The EXE was not built.
   exit /b 1
 )
-python -m PyInstaller --onefile --noconsole --name DummySite DummySite.pyw
+python -m PyInstaller --onedir --noconsole --name DummySite DummySite.pyw
 echo.
-echo Done. Copy dist\DummySite.exe to the weak PC.
+echo Done. Copy the whole folder dist\DummySite to the weak PC and run DummySite.exe inside it.

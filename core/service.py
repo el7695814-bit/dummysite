@@ -1,9 +1,10 @@
 """Service controller: ties registry, certificates, hosts file, and servers together.
 
-start(): syncs certificates for valid enabled domains, writes the hosts block,
-         and starts the HTTP and HTTPS servers. Invalid names are skipped and listed.
-stop():  stops both servers and removes the hosts block, then flushes DNS.
-         Certificates stay so the next start is quick; purge() removes them.
+start():    syncs certificates for enabled domains, writes the hosts block, starts the
+            HTTP (redirects to HTTPS) and HTTPS servers.
+reapply():  called when the list changes while running. Updates certificates and hosts
+            without restarting the servers. Stops the service if nothing is left to serve.
+stop():     stops both servers and removes the hosts block, then flushes DNS.
 """
 
 from __future__ import annotations
@@ -52,19 +53,21 @@ class Service:
     def start(self) -> None:
         if self.running:
             raise ServiceError("השירות כבר פועל")
-        domains = self.registry.enabled_domains(valid_only=True)
-        self.skipped_domains = [e.domain for e in self.registry.all() if e.enabled and not e.valid]
-        if not domains:
-            raise ServiceError("אין דומיינים תקינים ופעילים להפעלה")
+        names = self.registry.enabled_hostnames()
+        self.skipped_domains = self.registry.unusable_enabled()
+        if not names:
+            raise ServiceError("אין דומיינים פעילים להפעלה")
 
-        self.certs.sync(domains)
+        self.certs.sync(names)
         ssl_ctx = self.certs.build_ssl_context()
 
         # Start servers first. If a port is busy, nothing is written to the hosts file yet.
-        http = DummyServer(self.registry, self.log, self.bind_host, self.http_port)
+        http = DummyServer(self.registry, self.log, self.bind_host, self.http_port,
+                           redirect_https=True, https_port=self.https_port)
         try:
             https = DummyServer(
-                self.registry, self.log, self.bind_host, self.https_port, ssl_context=ssl_ctx
+                self.registry, self.log, self.bind_host, self.https_port,
+                ssl_context=ssl_ctx, https_port=self.https_port,
             )
         except OSError:
             http._httpd.server_close()
@@ -74,11 +77,25 @@ class Service:
         self._http, self._https = http, https
 
         try:
-            self.hosts.apply(domains)
+            self.hosts.apply(names)
         except OSError:
             self.stop()
             raise
         self.flush_dns()
+
+    def reapply(self) -> str:
+        """Bring certificates and hosts in line with the list. Returns 'idle', 'updated' or 'stopped'."""
+        if not self.running:
+            return "idle"
+        names = self.registry.enabled_hostnames()
+        self.skipped_domains = self.registry.unusable_enabled()
+        if not names:
+            self.stop()
+            return "stopped"
+        self.certs.sync(names)
+        self.hosts.apply(names)
+        self.flush_dns()
+        return "updated"
 
     def stop(self) -> None:
         for server in (self._http, self._https):

@@ -1,4 +1,4 @@
-"""Request history: what was requested, when, and what was returned."""
+"""Request history: what was requested, when, from where, and what was returned."""
 
 from __future__ import annotations
 
@@ -16,14 +16,19 @@ class RequestLog:
         self._lock = threading.Lock()
         self._recent: Deque[dict] = deque(maxlen=max_memory)
 
-    def record(self, domain: str, path: str, result: str, note: Optional[str] = None) -> None:
-        """result: 'served_custom', 'served_default', 'served_empty', 'not_found'."""
+    def record(self, domain: str, path: str, result: str, note: Optional[str] = None, **details) -> None:
+        """result: 'served_custom', 'served_default', 'served_empty', 'not_found', 'redirect_to_https'.
+
+        details can include: status, scheme, client, user_agent, content_type, content_file,
+        source, banner, location.
+        """
         entry = {
             "time": datetime.now().isoformat(timespec="seconds"),
             "domain": domain,
             "path": path,
             "result": result,
             "note": note or "",
+            **details,
         }
         with self._lock:
             self._recent.append(entry)

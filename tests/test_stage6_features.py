@@ -65,7 +65,7 @@ class ImportExportTests(unittest.TestCase):
 
 
 class ServiceSkipsInvalidTests(unittest.TestCase):
-    def test_start_skips_invalid_and_hosts_only_gets_valid(self):
+    def test_start_runs_invalid_looking_names_too(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -79,8 +79,8 @@ class ServiceSkipsInvalidTests(unittest.TestCase):
         try:
             text = hosts.read_text(encoding="utf-8")
             self.assertIn("127.0.0.1 shop.test", text)
-            self.assertNotIn("1112", text)
-            self.assertEqual(svc.skipped_domains, ["1112מצ.4"])
+            self.assertIn("127.0.0.1 xn--", text)  # the Hebrew-digit name is runnable in system form
+            self.assertEqual(svc.skipped_domains, [])
         finally:
             svc.stop()
         self.assertEqual(hosts.read_text(encoding="utf-8"), "127.0.0.1 localhost\n")

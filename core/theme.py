@@ -1,7 +1,7 @@
 """Shared colors and fonts for the interface."""
 
 PALETTE = {
-    "bg": "#eef2f7",
+    "bg": "#f3f5fa",
     "side": "#ffffff",
     "card": "#ffffff",
     "primary": "#4f46e5",
@@ -20,7 +20,7 @@ PALETTE = {
     "disabled_fg": "#94a3b8",
     "disabled_bg": "#f1f5f9",
 }
-FONT = ("Segoe UI", 10)
-FONT_SMALL = ("Segoe UI", 9)
-FONT_BOLD = ("Segoe UI", 10, "bold")
+FONT = ("Segoe UI", 11)
+FONT_SMALL = ("Segoe UI", 10)
+FONT_BOLD = ("Segoe UI", 11, "bold")
 FONT_TITLE = ("Segoe UI", 16, "bold")
