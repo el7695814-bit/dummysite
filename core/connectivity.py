@@ -1,16 +1,23 @@
-"""Detect a real internet connection.
+"""Detect a real internet connection, with three explicit states.
 
-The program refuses to start, and stops automatically, when a real connection
-is detected. The probe is a plain TCP connection to a public address, with a
-short timeout, so it works without any DNS or HTTP dependency.
+- UNKNOWN: no result yet (the first check is still running). Starting is not allowed.
+- ONLINE:  a public address answered. Starting is refused unless the bypass option is ticked.
+- OFFLINE: no public address answered.
 """
 
 from __future__ import annotations
 
+import enum
 import socket
 from typing import Callable, Sequence
 
 PROBE_TARGETS: Sequence[tuple[str, int]] = (("1.1.1.1", 443), ("8.8.8.8", 443))
+
+
+class NetState(enum.Enum):
+    UNKNOWN = "unknown"
+    ONLINE = "online"
+    OFFLINE = "offline"
 
 
 def tcp_probe(host: str, port: int, timeout: float = 2.0) -> bool:

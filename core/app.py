@@ -14,7 +14,6 @@ Rules enforced here (see core/policy.py):
 
 from __future__ import annotations
 
-import ctypes
 import json
 import queue
 import subprocess
@@ -25,10 +24,10 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import autostart
+from . import autostart, winapi
 from .banner import inject
 from .cli import default_data_dir
-from .connectivity import internet_reachable
+from .connectivity import NetState, internet_reachable
 from .dialogs import AddDomainDialog, EditDomainDialog
 from .policy import can_start, must_auto_stop
 from .registry import CONTENT_TYPES, RegistryError, to_hostname
@@ -56,10 +55,7 @@ CA_EXPLANATION = (
 
 
 def is_admin() -> bool:
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except (AttributeError, OSError):
-        return False
+    return winapi.is_admin()
 
 
 def _windowless_python() -> str:
@@ -76,9 +72,7 @@ def relaunch_as_admin() -> bool:
         exe, params = sys.executable, ""
     else:
         exe, params = _windowless_python(), f'"{project_root / "DummySite.pyw"}"'
-    # ShellExecute returns a value above 32 on success.
-    result = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, str(project_root), 1)
-    return result > 32
+    return winapi.shell_execute_runas(exe, params, str(project_root))
 
 
 def _inside(widget, container) -> bool:
@@ -97,6 +91,8 @@ class App(tk.Tk):
         self._singleton = singleton
         self.test_mode = False  # the bypass option is always off at launch
         self.real_internet = False
+        self.net_state = NetState.UNKNOWN  # UNKNOWN until the first check finishes
+        self._probe_busy = False
         self._probe_queue: queue.Queue = queue.Queue()
         self._tray_queue: queue.Queue = queue.Queue()
         self._ca_queue: queue.Queue = queue.Queue()
@@ -379,8 +375,12 @@ class App(tk.Tk):
         else:
             self.chip_ca.set("CA: מותקן" if installed else "CA: לא מותקן",
                              P["success"] if installed else P["danger"])
-        self.chip_net.set("אינטרנט אמיתי: זוהה" if self.real_internet else "אינטרנט אמיתי: לא זוהה",
-                          P["danger"] if self.real_internet else P["muted"])
+        if self.net_state == NetState.UNKNOWN:
+            self.chip_net.set("אינטרנט: בודק...", P["muted"])
+        elif self.net_state == NetState.ONLINE:
+            self.chip_net.set("אינטרנט אמיתי: זוהה", P["danger"])
+        else:
+            self.chip_net.set("אינטרנט אמיתי: לא זוהה", P["muted"])
 
         entries = self._visible_entries()
         rows = [self._row_data(e) for e in entries]
@@ -477,7 +477,7 @@ class App(tk.Tk):
             try:
                 if self.svc.reapply() == "stopped":
                     messagebox.showinfo("השירות נעצר", "לא נותרו דומיינים פעילים שניתן להפעיל, ולכן השירות נעצר.")
-            except OSError as exc:
+            except (OSError, ServiceError) as exc:
                 self._show_error(exc)
         self.refresh()
 
@@ -680,6 +680,7 @@ class App(tk.Tk):
             real_internet=self.real_internet,
             test_mode=self.test_mode,
             has_enabled_domains=bool(self.svc.registry.enabled_hostnames()),
+            internet_checked=self.net_state != NetState.UNKNOWN,
         )
         if not decision.allowed:
             messagebox.showwarning("לא ניתן להפעיל", decision.reason)
@@ -837,19 +838,29 @@ class App(tk.Tk):
         return self.state() != "withdrawn"
 
     def _schedule_probe(self) -> None:
-        threading.Thread(target=self._probe_worker, daemon=True).start()
-        self._drain_probe()
+        """Start one connectivity check at a time, then check the auto-stop rule."""
+        if not self._probe_busy:
+            self._probe_busy = True
+            threading.Thread(target=self._probe_worker, daemon=True).start()
+        self._check_auto_stop()
         self.after(CHECK_INTERVAL_MS, self._schedule_probe)
 
     def _probe_worker(self) -> None:
         self._probe_queue.put(internet_reachable())
 
-    def _drain_probe(self) -> None:
+    def _receive_probe(self) -> None:
+        """Called from the regular poll, so a result shows up within a fraction of a second."""
         try:
             while True:
-                self.real_internet = self._probe_queue.get_nowait()
+                online = self._probe_queue.get_nowait()
+                self._probe_busy = False
+                self.net_state = NetState.ONLINE if online else NetState.OFFLINE
+                self.real_internet = online
+                self._check_auto_stop()
         except queue.Empty:
             pass
+
+    def _check_auto_stop(self) -> None:
         if must_auto_stop(running=self.svc.running, real_internet=self.real_internet,
                           test_mode=self.test_mode):
             self.svc.stop()
@@ -880,6 +891,7 @@ class App(tk.Tk):
     def _poll(self) -> None:
         if self._singleton is not None and self._singleton.show_requested():
             self._show_window()
+        self._receive_probe()
         try:
             while True:
                 message = self._tray_queue.get_nowait()
@@ -905,6 +917,8 @@ class App(tk.Tk):
         if self.svc.running:
             self.svc.stop()
         self.destroy()
+        if self._singleton is not None:
+            self._singleton.close()
 
 
 def main() -> None:

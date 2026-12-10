@@ -20,11 +20,15 @@ def can_start(
     real_internet: bool,
     test_mode: bool,
     has_enabled_domains: bool,
+    internet_checked: bool = True,
 ) -> StartDecision:
+    """internet_checked=False means the first connectivity check has not finished yet."""
     if not has_enabled_domains:
         return StartDecision(False, "אין דומיינים פעילים. הוסף דומיין והפעל אותו לפני ההפעלה.")
     if not is_admin:
         return StartDecision(False, "יש להפעיל את התוכנה כמנהל מערכת.")
+    if not internet_checked and not test_mode:
+        return StartDecision(False, "בדיקת החיבור לאינטרנט עדיין מתבצעת. נסה שוב בעוד רגע.")
     if real_internet and not test_mode:
         return StartDecision(
             False,
@@ -35,5 +39,5 @@ def can_start(
 
 
 def must_auto_stop(*, running: bool, real_internet: bool, test_mode: bool) -> bool:
-    """While running outside test mode, a detected real connection stops the service."""
+    """While running outside bypass mode, a detected real connection stops the service."""
     return running and real_internet and not test_mode
