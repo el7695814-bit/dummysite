@@ -1,0 +1,3 @@
+# Everything needed to build DummySite.exe. Install with:  python -m pip install -r requirements-build.txt
+-r requirements.txt
+pyinstaller>=6,<7           # unverified range: pin after the first successful build

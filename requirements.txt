@@ -1,0 +1,8 @@
+# Runtime dependencies. Versions marked "verified" were seen working on the target PC
+# (Windows 11, Python 3.14.10). Ranges marked "unverified" must be pinned to the exact
+# version from the first successful CI build log, then this comment updated.
+cryptography==50.0.2        # verified
+cffi==2.1.1                 # verified (dependency of cryptography)
+pycparser==3.12             # verified (dependency of cffi)
+pystray>=0.19,<1            # unverified range: tray icon, bundled in the EXE
+pillow>=10,<13              # unverified range: icon drawing for pystray

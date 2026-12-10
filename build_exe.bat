@@ -1,13 +1,31 @@
 @echo off
-rem Builds one standalone DummySite.exe. Run once on any Windows PC that has Python 3.12+.
-rem The result runs on the weak PC with NO Python installed.
+rem Builds the DummySite folder (DummySite.exe plus its libraries). Run on a Windows PC with Python 3.12+.
+rem The result runs on a PC with NO Python installed.
 chcp 65001 >nul
-python -m pip install --upgrade pyinstaller cryptography
+setlocal
+
+echo [1/4] Installing build dependencies from requirements-build.txt ...
+python -m pip install --upgrade -r requirements-build.txt
+if errorlevel 1 goto failed
+
+echo [2/4] Running every test module ...
 python -m unittest discover -s tests -t . -p "test_*.py"
-if errorlevel 1 (
-  echo Tests failed. The EXE was not built.
-  exit /b 1
+if errorlevel 1 goto failed
+
+echo [3/4] Building the program folder with PyInstaller (--onedir) ...
+python -m PyInstaller --onedir --noconsole --noconfirm --name DummySite DummySite.pyw
+if errorlevel 1 goto failed
+
+echo [4/4] Checking the result ...
+if not exist "dist\DummySite\DummySite.exe" (
+  echo ERROR: dist\DummySite\DummySite.exe was not created.
+  goto failed
 )
-python -m PyInstaller --onedir --noconsole --name DummySite DummySite.pyw
 echo.
-echo Done. Copy the whole folder dist\DummySite to the weak PC and run DummySite.exe inside it.
+echo Done. Copy the whole folder dist\DummySite to the target PC and run DummySite.exe inside it.
+exit /b 0
+
+:failed
+echo.
+echo BUILD FAILED. Nothing was copied. Read the first error above.
+exit /b 1
